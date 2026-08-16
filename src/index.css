@@ -366,9 +366,14 @@ button, input {
   line-height: 1.65;
 }
 
+.watch-testimonies-standalone-section {
+  padding: 3rem 0 1.75rem;
+  background-color: var(--color-bg-page);
+}
+
 /* Bold Visually Prominent FREE Test Result CTA */
 .test-result-section {
-  padding: 2.5rem 0 1.5rem;
+  padding: 2.75rem 0 1.5rem;
   background-color: var(--color-bg-page);
 }
 
@@ -387,6 +392,9 @@ button, input {
   box-shadow: 0 4px 14px rgba(6, 59, 44, 0.22);
   transition: all var(--transition-fast);
   border: none;
+  max-width: 90%;
+  text-align: center;
+  line-height: 1.4;
 }
 
 .btn-bold-free-test:hover {
@@ -395,6 +403,7 @@ button, input {
   box-shadow: 0 6px 18px rgba(6, 59, 44, 0.3);
   color: #ffffff;
 }
+
 
 /* Speak To Us Now Bottom CTA */
 .btn-speak-now {
@@ -602,17 +611,18 @@ button, input {
   min-height: 48px;
   font-size: 1rem;
   background-color: #ffffff;
-  border: 1px solid var(--color-border);
+  border: 1.5px solid rgba(6, 59, 44, 0.25);
   border-radius: var(--radius-md);
   color: var(--color-text-primary);
-  transition: border-color var(--transition-fast);
+  transition: all var(--transition-fast);
 }
 
 .search-input:focus {
   border-color: var(--color-primary);
   outline: none;
-  box-shadow: 0 0 0 3px var(--color-primary-light);
+  box-shadow: 0 0 0 3px rgba(6, 59, 44, 0.12);
 }
+
 
 .search-clear-btn {
   position: absolute;
@@ -1034,18 +1044,26 @@ button, input {
 }
 
 .modal-close-btn {
-  background: none;
-  border: none;
-  color: var(--color-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background-color: var(--color-bg-subtle);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-primary);
   cursor: pointer;
-  padding: 0.25rem;
-  border-radius: var(--radius-sm);
+  transition: all var(--transition-fast);
+  flex-shrink: 0;
 }
 
 .modal-close-btn:hover {
-  color: var(--color-text-primary);
-  background-color: var(--color-bg-page);
+  background-color: #fee2e2;
+  border-color: #fca5a5;
+  color: #dc2626;
 }
+
 
 .modal-media-viewport {
   position: relative;
@@ -1654,6 +1672,73 @@ button, input {
   color: #92400e;
 }
 
+.type-badge {
+  display: inline-block;
+  padding: 0.2rem 0.5rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.type-video {
+  background-color: var(--color-primary-light);
+  color: var(--color-primary);
+}
+
+.type-image {
+  background-color: #e0f2fe;
+  color: #0369a1;
+}
+
+/* Content Type Toggle Group */
+.content-type-toggle-group {
+  display: flex;
+  gap: 0.5rem;
+  background-color: var(--color-bg-subtle);
+  padding: 0.25rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-subtle);
+}
+
+.type-toggle-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.625rem 0.875rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.type-toggle-btn.active {
+  background-color: var(--color-primary);
+  color: #ffffff;
+  box-shadow: var(--shadow-sm);
+}
+
+.admin-success-banner {
+  background-color: #d1fae5;
+  color: #065f46;
+  border: 1px solid #a7f3d0;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+
+.status-draft {
+  background-color: #fef3c7;
+  color: #92400e;
+}
+
 .featured-tag {
   color: var(--color-accent);
   font-weight: 700;
@@ -1968,12 +2053,22 @@ button, input {
     justify-content: space-between;
   }
 
-  .btn-bold-free-test, .btn-speak-now {
+  .btn-bold-free-test {
+    width: 94%;
+    max-width: 380px;
+    padding: 0.875rem 1rem;
+    font-size: 0.84375rem;
+    line-height: 1.45;
+    text-align: center;
+  }
+
+  .btn-speak-now {
     width: 100%;
     padding: 0.875rem 1rem;
     font-size: 0.84375rem;
   }
 }
+
 
 
 

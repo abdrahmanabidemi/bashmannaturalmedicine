@@ -12,7 +12,8 @@ export const TestimonyCard = ({ testimony, onSelect, featured = false }) => {
     thumbnail,
     imageUrl,
     youtubeId,
-    mediaType = "video",
+    contentType = youtubeId ? 'video' : 'image',
+    mediaType = contentType,
     displayName,
     date,
   } = testimony;
@@ -21,7 +22,7 @@ export const TestimonyCard = ({ testimony, onSelect, featured = false }) => {
   const contentText = shortDescription || description || "Customer feedback details.";
 
   /**
-   * Thumbnail Resolution Priority (Phase 5 Performance Standard):
+   * Thumbnail Resolution Priority:
    * 1. Custom thumbnail URL from testimony record.
    * 2. Screenshot imageUrl if available.
    * 3. YouTube thumbnail URL constructed via string concatenation (zero iframe loading!).
@@ -43,9 +44,9 @@ export const TestimonyCard = ({ testimony, onSelect, featured = false }) => {
   const hasDate = Boolean(date && date.trim() !== "");
   const hasAnyMeta = hasName || hasDate;
 
-  // Action Button Text based on mediaType
-  let ctaLabel = "Watch Testimony";
-  if (mediaType === "image") ctaLabel = "View Screenshot";
+  // Action Button Text based on contentType
+  const isImageTestimony = contentType === 'image';
+  let ctaLabel = isImageTestimony ? "View Testimony" : "Watch Testimony";
   if (mediaType === "both") ctaLabel = "View Video & Image";
 
   return (
@@ -80,7 +81,7 @@ export const TestimonyCard = ({ testimony, onSelect, featured = false }) => {
           }}
         >
           <div className="play-circle">
-            {mediaType === "image" ? (
+            {isImageTestimony ? (
               <IconZoomIn className="icon-play-svg" />
             ) : (
               <IconPlay className="icon-play-svg" />
@@ -91,7 +92,7 @@ export const TestimonyCard = ({ testimony, onSelect, featured = false }) => {
         {/* Category & Media Type Pill Badges */}
         <div className="card-badge-row">
           <span className="card-category-badge">{category}</span>
-          {mediaType === "image" && (
+          {isImageTestimony && (
             <span className="card-media-type-badge image-type">Screenshot</span>
           )}
           {mediaType === "both" && (
@@ -126,7 +127,7 @@ export const TestimonyCard = ({ testimony, onSelect, featured = false }) => {
             }}
           >
             <span>{ctaLabel}</span>
-            {mediaType === "image" ? (
+            {isImageTestimony ? (
               <IconImage className="icon-play-tiny" />
             ) : (
               <IconPlay className="icon-play-tiny" />

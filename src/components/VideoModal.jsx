@@ -8,7 +8,8 @@ export const VideoModal = ({ isOpen, testimony, onClose }) => {
   // Reset tab when modal opens or testimony changes
   useEffect(() => {
     if (testimony) {
-      if (testimony.mediaType === 'image') {
+      const type = testimony.contentType || (testimony.youtubeId ? 'video' : 'image');
+      if (type === 'image') {
         setActiveTab('image');
       } else {
         setActiveTab('video');
@@ -47,16 +48,22 @@ export const VideoModal = ({ isOpen, testimony, onClose }) => {
     date, 
     youtubeId, 
     imageUrl,
+    images = [],
     caption,
     altText,
-    mediaType = "video"
+    contentType = testimony.youtubeId ? 'video' : 'image',
+    mediaType = contentType
   } = testimony;
 
+  const activeImage = imageUrl || (Array.isArray(images) && images.length > 0 ? images[0] : "");
   const contentText = shortDescription || description || "Customer feedback details.";
 
   const hasName = Boolean(displayName && displayName.trim() !== "");
   const hasDate = Boolean(date && date.trim() !== "");
   const hasAnyMeta = hasName || hasDate;
+
+  const isImageTestimony = contentType === 'image';
+  const isVideoTestimony = contentType === 'video';
 
   const whatsappUrl = `https://wa.me/${businessConfig.whatsappRawNumber}?text=${encodeURIComponent(
     `Hello ${businessConfig.businessName}, I viewed the testimony "${title}" and would like to inquire about relevant natural medicine care.`
@@ -114,8 +121,27 @@ export const VideoModal = ({ isOpen, testimony, onClose }) => {
 
         {/* Media Player / Viewer Container */}
         <div className="modal-media-viewport">
-          {/* VIDEO VIEW */}
-          {(mediaType === "video" || (mediaType === "both" && activeTab === "video")) && (
+          {/* IMAGE TESTIMONY VIEW (Zero Video Placeholders!) */}
+          {(isImageTestimony || (mediaType === "both" && activeTab === "image")) && (
+            <div className="modal-image-container">
+              {activeImage ? (
+                <img 
+                  src={activeImage} 
+                  alt={altText || `Screenshot feedback: ${title}`}
+                  className="modal-responsive-img" 
+                  loading="lazy"
+                />
+              ) : (
+                <div className="image-placeholder-fallback">
+                  <p className="fallback-text">Screenshot feedback image.</p>
+                </div>
+              )}
+              {caption && <p className="modal-image-caption">{caption}</p>}
+            </div>
+          )}
+
+          {/* VIDEO TESTIMONY VIEW */}
+          {(isVideoTestimony && mediaType !== "both") || (mediaType === "both" && activeTab === "video") ? (
             youtubeId ? (
               <iframe
                 className="modal-iframe"
@@ -124,31 +150,8 @@ export const VideoModal = ({ isOpen, testimony, onClose }) => {
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen
               />
-            ) : (
-              <div className="video-placeholder-fallback">
-                <p className="fallback-text">Video preview unavailable for this testimony.</p>
-              </div>
-            )
-          )}
-
-          {/* SCREENSHOT / IMAGE VIEW */}
-          {(mediaType === "image" || (mediaType === "both" && activeTab === "image")) && (
-            imageUrl ? (
-              <div className="modal-image-container">
-                <img 
-                  src={imageUrl} 
-                  alt={altText || `Screenshot feedback: ${title}`}
-                  className="modal-responsive-img" 
-                  loading="lazy"
-                />
-                {caption && <p className="modal-image-caption">{caption}</p>}
-              </div>
-            ) : (
-              <div className="video-placeholder-fallback">
-                <p className="fallback-text">Screenshot image unavailable for this testimony.</p>
-              </div>
-            )
-          )}
+            ) : null
+          ) : null}
         </div>
 
         {/* Modal Content Details */}
@@ -175,7 +178,7 @@ export const VideoModal = ({ isOpen, testimony, onClose }) => {
               href={whatsappUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="btn btn-speak-now w-full sm:w-auto"
+              className="btn btn-primary btn-lg w-full sm:w-auto"
             >
               <span>SPEAK TO US NOW</span>
             </a>

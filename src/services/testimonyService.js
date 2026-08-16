@@ -35,7 +35,7 @@ export const testimonyService = {
 
   /**
    * Centralized Firestore Data Sanitizer
-   * Validates required fields, omits optional fields if empty/missing,
+   * Validates required fields based on explicit contentType ('video' | 'image'),
    * enforces proper data types, and guarantees 0 'undefined' keys.
    */
   sanitizeTestimonyData(data) {
@@ -53,10 +53,37 @@ export const testimonyService = {
       throw new Error("Please select a category.");
     }
 
+    // Explicit contentType determination ('video' or 'image')
+    const rawType = data.contentType ? data.contentType.toString().toLowerCase().trim() : '';
+    let contentType = rawType === 'image' ? 'image' : (rawType === 'video' ? 'video' : '');
+
+    // If contentType not explicitly specified, infer from media presence
+    const rawYoutube = data.youtubeId || data.youtubeUrl || '';
+    const cleanYoutubeId = rawYoutube ? this.extractYoutubeId(rawYoutube) : null;
+    const images = Array.isArray(data.images) ? data.images.filter(img => typeof img === 'string' && img.trim().length > 0) : (data.imageUrl ? [data.imageUrl.trim()] : []);
+
+    if (!contentType) {
+      contentType = cleanYoutubeId ? 'video' : 'image';
+    }
+
+    // STRICT VALIDATION FOR PUBLISHING
+    if (data.published) {
+      if (contentType === 'video') {
+        if (!cleanYoutubeId) {
+          throw new Error("Please add a valid YouTube video link for a video testimony.");
+        }
+      } else if (contentType === 'image') {
+        if (images.length === 0) {
+          throw new Error("Please add at least one image for an image testimony.");
+        }
+      }
+    }
+
     // Required fields base
     const sanitized = {
       title,
       category,
+      contentType,
       featured: Boolean(data.featured),
       published: Boolean(data.published),
       order: typeof data.order === 'number' && !isNaN(data.order) ? data.order : 0
@@ -69,35 +96,25 @@ export const testimonyService = {
       sanitized.shortDescription = description;
     }
 
-    // 2. YouTube Video ID (omit if missing/empty)
-    const rawYoutube = data.youtubeId || data.youtubeUrl || '';
-    if (rawYoutube && typeof rawYoutube === 'string' && rawYoutube.trim().length > 0) {
-      const cleanId = testimonyService.extractYoutubeId(rawYoutube);
-      if (cleanId) {
-        sanitized.youtubeId = cleanId;
-      } else {
-        throw new Error("Please enter a valid YouTube video link (e.g. https://www.youtube.com/watch?v=...).");
-      }
+    // 2. YouTube Video ID (Included only if video contentType AND valid ID exists)
+    if (contentType === 'video' && cleanYoutubeId) {
+      sanitized.youtubeId = cleanYoutubeId;
     }
 
-    // 3. Supporting Images (omit if empty array / missing)
-    if (Array.isArray(data.images)) {
-      const validImages = data.images.filter(img => typeof img === 'string' && img.trim().length > 0);
-      if (validImages.length > 0) {
-        sanitized.images = validImages;
-        sanitized.imageUrl = validImages[0];
-      }
-    } else if (typeof data.imageUrl === 'string' && data.imageUrl.trim().length > 0) {
-      sanitized.images = [data.imageUrl.trim()];
-      sanitized.imageUrl = data.imageUrl.trim();
+    // 3. Supporting Images (Included if valid images exist)
+    if (images.length > 0) {
+      sanitized.images = images;
+      sanitized.imageUrl = images[0];
     }
 
-    // 4. Thumbnail (omit if missing, fallback to YouTube HQ thumb if video exists)
+    // 4. Thumbnail (Image 1 or YouTube HQ thumbnail or custom)
     const thumbnail = (data.thumbnail || '').trim();
     if (thumbnail) {
       sanitized.thumbnail = thumbnail;
-    } else if (sanitized.youtubeId) {
-      sanitized.thumbnail = `https://img.youtube.com/vi/${sanitized.youtubeId}/hqdefault.jpg`;
+    } else if (contentType === 'image' && images.length > 0) {
+      sanitized.thumbnail = images[0];
+    } else if (contentType === 'video' && cleanYoutubeId) {
+      sanitized.thumbnail = `https://img.youtube.com/vi/${cleanYoutubeId}/hqdefault.jpg`;
     }
 
     // Safety Guarantee: Delete any undefined key
@@ -108,6 +125,58 @@ export const testimonyService = {
     });
 
     return sanitized;
+  },
+
+  /**
+   * Helper to normalize a raw Firestore document safely into public testimony model
+   */
+  normalizeTestimonyDoc(docId, data) {
+    const rawYoutube = data.youtubeId || data.YoutubeId || "";
+    const cleanYoutubeId = rawYoutube ? this.extractYoutubeId(rawYoutube) : "";
+    const images = Array.isArray(data.images) ? data.images : (data.imageUrl ? [data.imageUrl] : []);
+
+    // Safe inference for existing records without explicit contentType
+    const rawType = (data.contentType || data.ContentType || '').toString().toLowerCase().trim();
+    let contentType = 'video';
+    if (rawType === 'image' || rawType === 'video') {
+      contentType = rawType;
+    } else if (!cleanYoutubeId && images.length > 0) {
+      contentType = 'image';
+    }
+
+    // Calculate public mediaType for frontend UI
+    let mediaType = contentType;
+    if (contentType === 'video' && images.length > 0) {
+      mediaType = 'both';
+    }
+
+    const firstImage = images[0] || "";
+    let thumbnail = (data.thumbnail || data.Thumbnail || "").trim();
+    if (!thumbnail) {
+      if (contentType === 'image' && firstImage) {
+        thumbnail = firstImage;
+      } else if (cleanYoutubeId) {
+        thumbnail = `https://img.youtube.com/vi/${cleanYoutubeId}/hqdefault.jpg`;
+      }
+    }
+
+    return {
+      id: docId,
+      title: data.title || data.Title || "Untitled Testimony",
+      category: data.category || data.Category || "General Wellness",
+      contentType,
+      mediaType,
+      description: data.description || data.Description || data.shortDescription || "",
+      shortDescription: data.shortDescription || data.description || "",
+      youtubeId: cleanYoutubeId,
+      thumbnail,
+      images,
+      imageUrl: firstImage,
+      featured: data.featured !== undefined ? Boolean(data.featured) : true,
+      published: data.published !== false,
+      order: typeof data.order === 'number' ? data.order : 0,
+      createdAt: data.createdAt || new Date().toISOString()
+    };
   },
 
   /**
@@ -134,21 +203,7 @@ export const testimonyService = {
       const isPublished = data.published !== false;
 
       if (isPublished) {
-        firestoreDocs.push({
-          id: docSnap.id,
-          title: data.title || data.Title || "Untitled Testimony",
-          category: data.category || data.Category || "Infertility",
-          description: data.description || data.Description || data.shortDescription || "",
-          shortDescription: data.shortDescription || data.description || "",
-          youtubeId: data.youtubeId || data.YoutubeId || "",
-          thumbnail: data.thumbnail || data.Thumbnail || "",
-          images: Array.isArray(data.images) ? data.images : (data.imageUrl ? [data.imageUrl] : []),
-          imageUrl: data.imageUrl || (Array.isArray(data.images) && data.images.length > 0 ? data.images[0] : ""),
-          featured: data.featured !== undefined ? Boolean(data.featured) : true,
-          published: true,
-          order: typeof data.order === 'number' ? data.order : 0,
-          createdAt: data.createdAt || new Date().toISOString()
-        });
+        firestoreDocs.push(this.normalizeTestimonyDoc(docSnap.id, data));
       }
     });
 
@@ -168,28 +223,14 @@ export const testimonyService = {
 
     const firestoreDocs = [];
     querySnapshot.forEach((docSnap) => {
-      const data = docSnap.data();
-      firestoreDocs.push({
-        id: docSnap.id,
-        title: data.title || data.Title || "Untitled Testimony",
-        category: data.category || data.Category || "General Wellness",
-        description: data.description || data.shortDescription || "",
-        shortDescription: data.shortDescription || data.description || "",
-        youtubeId: data.youtubeId || "",
-        thumbnail: data.thumbnail || "",
-        images: Array.isArray(data.images) ? data.images : (data.imageUrl ? [data.imageUrl] : []),
-        imageUrl: data.imageUrl || (Array.isArray(data.images) && data.images.length > 0 ? data.images[0] : ""),
-        featured: Boolean(data.featured),
-        published: data.published !== false,
-        order: typeof data.order === 'number' ? data.order : 0,
-      });
+      firestoreDocs.push(this.normalizeTestimonyDoc(docSnap.id, docSnap.data()));
     });
 
     return firestoreDocs;
   },
 
   /**
-   * Create a new testimony in Cloud Firestore with sanitized payload
+   * Create a new testimony in Cloud Firestore with single optimized write
    */
   async createTestimony(data) {
     if (!db) throw new Error("Cloud Firestore is uninitialized.");
@@ -202,7 +243,7 @@ export const testimonyService = {
   },
 
   /**
-   * Update an existing testimony document in Cloud Firestore with sanitized payload
+   * Update an existing testimony document in Cloud Firestore with single optimized write
    */
   async updateTestimony(id, data) {
     if (!db) throw new Error("Cloud Firestore is uninitialized.");

@@ -5,7 +5,7 @@ import { storageService } from '../services/storageService';
 import { storage } from '../services/firebase';
 import { businessConfig } from '../config/businessConfig';
 import { TestimonyCard } from './TestimonyCard';
-import { IconPlay, IconImage, IconX, IconRefresh, IconArrowRight, IconShieldCheck, IconEye, IconEyeOff } from './Icons';
+import { IconPlay, IconImage, IconX, IconEye, IconEyeOff } from './Icons';
 
 export const AdminManager = ({ onBackToPublic }) => {
   const [currentUser, setCurrentUser] = useState(null);
@@ -28,10 +28,12 @@ export const AdminManager = ({ onBackToPublic }) => {
   const [editingId, setEditingId] = useState(null);
   const [formSubmitting, setFormSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+  const [formSuccess, setFormSuccess] = useState('');
 
   // Form Field States
   const [formTitle, setFormTitle] = useState('');
   const [formCategory, setFormCategory] = useState(businessConfig.categories[1] || 'Hepatitis');
+  const [formContentType, setFormContentType] = useState('video'); // 'video' or 'image'
   const [formDescription, setFormDescription] = useState('');
   const [formYoutubeUrl, setFormYoutubeUrl] = useState('');
   const [extractedId, setExtractedId] = useState(null);
@@ -77,7 +79,6 @@ export const AdminManager = ({ onBackToPublic }) => {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isFormOpen]);
-
 
   const loadManagerTestimonies = async () => {
     try {
@@ -159,7 +160,7 @@ export const AdminManager = ({ onBackToPublic }) => {
     });
   };
 
-  // Instant Non-Blocking Image Selection Handler
+  // Fast Concurrent Image Selection Handler
   const handleImageFileSelect = async (e) => {
     const files = Array.from(e.target.files);
     if (!files.length) return;
@@ -167,17 +168,22 @@ export const AdminManager = ({ onBackToPublic }) => {
     setUploadingImages(true);
     setFormError('');
 
-    for (const file of files) {
-      try {
-        const dataUrl = await readFileAsDataUrl(file);
-        setFormImages((prev) => [...prev, dataUrl]);
+    try {
+      // 1. Parallel Data URL conversion (0ms UI wait!)
+      const dataUrlPromises = files.map(file => readFileAsDataUrl(file));
+      const dataUrls = await Promise.all(dataUrlPromises);
 
-        if (storage) {
+      // Instantly update state so user sees thumbnails immediately
+      setFormImages((prev) => [...prev, ...dataUrls]);
+
+      // 2. Parallel Storage upload if storage is initialized
+      if (storage) {
+        const uploadTasks = files.map(async (file, index) => {
+          const dataUrl = dataUrls[index];
           const uploadPromise = storageService.uploadSupportingImage(file, editingId || 'temp');
           const timeoutPromise = new Promise((_, reject) => 
-            setTimeout(() => reject(new Error("Storage timeout")), 2500)
+            setTimeout(() => reject(new Error("Storage timeout")), 1500)
           );
-
           try {
             const storageUrl = await Promise.race([uploadPromise, timeoutPromise]);
             if (storageUrl) {
@@ -186,14 +192,16 @@ export const AdminManager = ({ onBackToPublic }) => {
           } catch (storageErr) {
             console.warn("Using instant Data URL for image preview:", storageErr.message);
           }
-        }
-      } catch (err) {
-        console.error("Image file process error:", err);
-      }
-    }
+        });
 
-    setUploadingImages(false);
-    e.target.value = '';
+        await Promise.all(uploadTasks);
+      }
+    } catch (err) {
+      console.error("Image file process error:", err);
+    } finally {
+      setUploadingImages(false);
+      e.target.value = '';
+    }
   };
 
   // Remove Image Handler
@@ -206,6 +214,7 @@ export const AdminManager = ({ onBackToPublic }) => {
     setEditingId(null);
     setFormTitle('');
     setFormCategory(businessConfig.categories[1] || 'Hepatitis');
+    setFormContentType('video');
     setFormDescription('');
     setFormYoutubeUrl('');
     setExtractedId(null);
@@ -213,6 +222,7 @@ export const AdminManager = ({ onBackToPublic }) => {
     setFormImages([]);
     setFormFeatured(false);
     setFormError('');
+    setFormSuccess('');
     setIsFormOpen(true);
   };
 
@@ -221,6 +231,10 @@ export const AdminManager = ({ onBackToPublic }) => {
     setEditingId(item.id);
     setFormTitle(item.title || '');
     setFormCategory(item.category || businessConfig.categories[1] || 'Hepatitis');
+    
+    const initialType = item.contentType || (item.youtubeId ? 'video' : 'image');
+    setFormContentType(initialType);
+    
     setFormDescription(item.shortDescription || item.description || '');
     
     if (item.youtubeId) {
@@ -236,30 +250,41 @@ export const AdminManager = ({ onBackToPublic }) => {
     setFormImages(Array.isArray(item.images) && item.images.length > 0 ? item.images : (item.imageUrl ? [item.imageUrl] : []));
     setFormFeatured(Boolean(item.featured));
     setFormError('');
+    setFormSuccess('');
     setIsFormOpen(true);
   };
 
-  // Save Handler utilizing centralized testimonyService sanitization
+  // Optimized Single-Write Save Handler
   const handleSaveTestimony = async (publishStatus) => {
     if (!formTitle.trim()) {
       setFormError("Please enter a testimony title.");
       return;
     }
 
-    if (formYoutubeUrl.trim() && !extractedId) {
-      setFormError("Please enter a valid YouTube video link.");
-      return;
+    // STRICT MEDIA VALIDATION PER REQUIREMENTS 4 & 5
+    if (formContentType === 'video') {
+      if (!formYoutubeUrl.trim() || !extractedId) {
+        setFormError("Please add a valid YouTube video link for a video testimony.");
+        return;
+      }
+    } else if (formContentType === 'image') {
+      if (!formImages || formImages.length === 0) {
+        setFormError("Please add at least one image for an image testimony.");
+        return;
+      }
     }
 
     setFormSubmitting(true);
     setFormError('');
+    setFormSuccess('');
 
     const payload = {
-      title: formTitle,
+      title: formTitle.trim(),
       category: formCategory,
-      description: formDescription,
-      shortDescription: formDescription,
-      youtubeId: extractedId || formYoutubeUrl,
+      contentType: formContentType,
+      description: formDescription.trim(),
+      shortDescription: formDescription.trim(),
+      youtubeId: formContentType === 'video' ? (extractedId || formYoutubeUrl) : null,
       images: formImages,
       featured: formFeatured,
       published: publishStatus,
@@ -271,8 +296,14 @@ export const AdminManager = ({ onBackToPublic }) => {
       } else {
         await testimonyService.createTestimony(payload);
       }
-      setIsFormOpen(false);
-      await loadManagerTestimonies();
+
+      setFormSuccess(publishStatus ? "Testimony published successfully!" : "Draft saved successfully!");
+      
+      setTimeout(async () => {
+        setIsFormOpen(false);
+        setFormSuccess('');
+        await loadManagerTestimonies();
+      }, 600);
     } catch (err) {
       console.error("[Firestore Admin Save Error]", err);
       setFormError(err.message.startsWith('Please') ? err.message : `Cloud Firestore Save Error: ${err.message}`);
@@ -314,13 +345,14 @@ export const AdminManager = ({ onBackToPublic }) => {
       id: 'preview-id',
       title: formTitle.trim() || 'Testimony Title Preview',
       category: formCategory,
+      contentType: formContentType,
       description: formDescription.trim() || 'Short description preview.',
       shortDescription: formDescription.trim() || 'Short description preview.',
-      youtubeId: extractedId || '',
-      thumbnail: extractedId ? `https://img.youtube.com/vi/${extractedId}/hqdefault.jpg` : (formImages[0] || ''),
+      youtubeId: formContentType === 'video' ? (extractedId || '') : '',
+      thumbnail: formContentType === 'video' && extractedId ? `https://img.youtube.com/vi/${extractedId}/hqdefault.jpg` : (formImages[0] || ''),
       images: formImages,
       imageUrl: formImages[0] || '',
-      mediaType: extractedId && formImages.length > 0 ? 'both' : (extractedId ? 'video' : 'image')
+      mediaType: formContentType === 'video' && formImages.length > 0 ? 'both' : formContentType
     });
   };
 
@@ -449,6 +481,7 @@ export const AdminManager = ({ onBackToPublic }) => {
                 <tr>
                   <th>Title</th>
                   <th>Category</th>
+                  <th>Type</th>
                   <th>Status</th>
                   <th>Featured</th>
                   <th className="text-right">Actions</th>
@@ -459,6 +492,11 @@ export const AdminManager = ({ onBackToPublic }) => {
                   <tr key={item.id}>
                     <td className="font-semibold text-primary">{item.title}</td>
                     <td><span className="category-pill-sm">{item.category}</span></td>
+                    <td>
+                      <span className={`type-badge ${item.contentType === 'image' ? 'type-image' : 'type-video'}`}>
+                        {item.contentType === 'image' ? 'Image' : 'Video'}
+                      </span>
+                    </td>
                     <td>
                       {item.published ? (
                         <span className="status-badge status-published">Published</span>
@@ -518,15 +556,16 @@ export const AdminManager = ({ onBackToPublic }) => {
                 type="button" 
                 onClick={() => setIsFormOpen(false)} 
                 className="modal-close-btn"
-                aria-label="Close modal"
-                title="Close modal"
+                aria-label="Cancel operation"
+                title="Cancel operation"
               >
-                <IconX className="w-5 h-5" />
+                <IconX className="icon-sm" />
               </button>
             </div>
 
             <div className="modal-body admin-form-body">
               {formError && <div className="admin-error-banner mb-4">{formError}</div>}
+              {formSuccess && <div className="admin-success-banner mb-4">{formSuccess}</div>}
 
               {/* Title Field */}
               <div className="form-group">
@@ -555,6 +594,29 @@ export const AdminManager = ({ onBackToPublic }) => {
                 </select>
               </div>
 
+              {/* Content Type Field (Segment Control) */}
+              <div className="form-group">
+                <label className="form-label">Content Type *</label>
+                <div className="content-type-toggle-group">
+                  <button
+                    type="button"
+                    className={`type-toggle-btn ${formContentType === 'video' ? 'active' : ''}`}
+                    onClick={() => setFormContentType('video')}
+                  >
+                    <IconPlay className="w-4 h-4 mr-1.5 inline" />
+                    <span>Video Testimony</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`type-toggle-btn ${formContentType === 'image' ? 'active' : ''}`}
+                    onClick={() => setFormContentType('image')}
+                  >
+                    <IconImage className="w-4 h-4 mr-1.5 inline" />
+                    <span>Image / Screenshot</span>
+                  </button>
+                </div>
+              </div>
+
               {/* Short Description Field */}
               <div className="form-group">
                 <label className="form-label">Short Description</label>
@@ -569,80 +631,86 @@ export const AdminManager = ({ onBackToPublic }) => {
                 <span className="char-counter">{formDescription.length}/280 chars</span>
               </div>
 
-              {/* YouTube Link Field */}
-              <div className="form-group">
-                <label className="form-label">YouTube Video Link</label>
-                <input
-                  type="text"
-                  value={formYoutubeUrl}
-                  onChange={(e) => handleYoutubeUrlChange(e.target.value)}
-                  placeholder="https://www.youtube.com/watch?v=XXXXXXXX"
-                  className="form-input"
-                />
-                {youtubeError && <p className="form-field-error">{youtubeError}</p>}
-                
-                {/* Live YouTube Preview Card with Small Remove (X) Button */}
-                {extractedId && (
-                  <div className="youtube-preview-box mt-2">
-                    <div className="youtube-preview-header">
-                      <span className="preview-label">Detected Video ID: <code>{extractedId}</code></span>
-                      <button
-                        type="button"
-                        onClick={handleRemoveYoutubeVideo}
-                        className="remove-video-btn"
-                        aria-label="Remove YouTube video"
-                        title="Remove video"
-                      >
-                        <IconX className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                    <div className="preview-thumb-wrap">
-                      <img 
-                        src={`https://img.youtube.com/vi/${extractedId}/hqdefault.jpg`} 
-                        alt="Video thumbnail preview" 
-                        className="preview-img"
-                      />
-                      <div className="play-circle-preview">
-                        <IconPlay className="w-6 h-6" />
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Supporting Images Field */}
-              <div className="form-group">
-                <label className="form-label">Supporting Images (Screenshots / Reports)</label>
-                <input
-                  type="file"
-                  multiple
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={handleImageFileSelect}
-                  disabled={uploadingImages}
-                  className="form-file-input"
-                />
-                {uploadingImages && <p className="text-muted-tag mt-1">Processing image preview...</p>}
-
-                {/* Uploaded Images Gallery with Small Corner Remove (X) Badges */}
-                {formImages.length > 0 && (
-                  <div className="uploaded-gallery">
-                    {formImages.map((imgUrl, index) => (
-                      <div key={index} className="uploaded-thumb-box">
-                        <img src={imgUrl} alt={`Upload ${index + 1}`} className="uploaded-img" />
+              {/* YouTube Link Field (Rendered for Video Content Type) */}
+              {formContentType === 'video' && (
+                <div className="form-group">
+                  <label className="form-label">YouTube Video Link *</label>
+                  <input
+                    type="text"
+                    value={formYoutubeUrl}
+                    onChange={(e) => handleYoutubeUrlChange(e.target.value)}
+                    placeholder="https://www.youtube.com/watch?v=XXXXXXXX"
+                    className="form-input"
+                  />
+                  {youtubeError && <p className="form-field-error">{youtubeError}</p>}
+                  
+                  {/* Live YouTube Preview Card with Small Remove (X) Button */}
+                  {extractedId && (
+                    <div className="youtube-preview-box mt-2">
+                      <div className="youtube-preview-header">
+                        <span className="preview-label">Detected Video ID: <code>{extractedId}</code></span>
                         <button
                           type="button"
-                          onClick={() => handleRemoveImage(imgUrl)}
-                          className="remove-img-btn"
-                          aria-label="Remove image"
-                          title="Remove image"
+                          onClick={handleRemoveYoutubeVideo}
+                          className="remove-video-btn"
+                          aria-label="Remove YouTube video"
+                          title="Remove video"
                         >
                           <IconX className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+                      <div className="preview-thumb-wrap">
+                        <img 
+                          src={`https://img.youtube.com/vi/${extractedId}/hqdefault.jpg`} 
+                          alt="Video thumbnail preview" 
+                          className="preview-img"
+                        />
+                        <div className="play-circle-preview">
+                          <IconPlay className="w-6 h-6" />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Supporting Images Field (Rendered for Image Content Type OR supporting video images) */}
+              {(formContentType === 'image' || formContentType === 'video') && (
+                <div className="form-group">
+                  <label className="form-label">
+                    {formContentType === 'image' ? 'Supporting Images / Screenshots *' : 'Optional Supporting Screenshots'}
+                  </label>
+                  <input
+                    type="file"
+                    multiple
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handleImageFileSelect}
+                    disabled={uploadingImages}
+                    className="form-file-input"
+                  />
+                  {uploadingImages && <p className="text-muted-tag mt-1">Processing image preview...</p>}
+
+                  {/* Uploaded Images Gallery with Small Corner Remove (X) Badges */}
+                  {formImages.length > 0 && (
+                    <div className="uploaded-gallery">
+                      {formImages.map((imgUrl, index) => (
+                        <div key={index} className="uploaded-thumb-box">
+                          <img src={imgUrl} alt={`Upload ${index + 1}`} className="uploaded-img" />
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveImage(imgUrl)}
+                            className="remove-img-btn"
+                            aria-label="Remove image"
+                            title="Remove image"
+                          >
+                            <IconX className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Featured Toggle */}
               <div className="form-checkbox-group">
@@ -677,7 +745,7 @@ export const AdminManager = ({ onBackToPublic }) => {
                   onClick={() => handleSaveTestimony(false)}
                   className="btn btn-whatsapp-outline"
                 >
-                  Save Draft
+                  {formSubmitting ? 'Saving...' : 'Save Draft'}
                 </button>
                 <button
                   type="button"
@@ -685,7 +753,7 @@ export const AdminManager = ({ onBackToPublic }) => {
                   onClick={() => handleSaveTestimony(true)}
                   className="btn btn-primary"
                 >
-                  Publish Now
+                  {formSubmitting ? 'Publishing...' : 'Publish Now'}
                 </button>
               </div>
             </div>
