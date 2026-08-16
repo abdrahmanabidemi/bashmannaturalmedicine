@@ -1,6 +1,5 @@
 import React from 'react';
 import { businessConfig } from '../config/businessConfig';
-import { IconWhatsApp } from './Icons';
 
 export const Footer = () => {
   const currentYear = new Date().getFullYear();
@@ -13,16 +12,13 @@ export const Footer = () => {
           href={whatsappUrl} 
           target="_blank" 
           rel="noopener noreferrer" 
-          className="btn btn-whatsapp-outline btn-sm"
+          className="btn btn-speak-now"
         >
-          <IconWhatsApp className="icon-sm" />
-          <span>Connect on WhatsApp</span>
+          <span>SPEAK TO US NOW</span>
         </a>
 
         <div className="footer-meta-line">
-          <span>© {currentYear} {businessConfig.businessName}</span>
-          <span className="dot-sep">•</span>
-          <a href="#manage" className="footer-admin-link">Content Manager</a>
+          <span>© {currentYear} {businessConfig.businessName}. All rights reserved.</span>
         </div>
       </div>
     </footer>

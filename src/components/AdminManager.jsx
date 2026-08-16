@@ -11,9 +11,9 @@ export const AdminManager = ({ onBackToPublic }) => {
   const [currentUser, setCurrentUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
 
-  // Login Form State
-  const [email, setEmail] = useState(DEFAULT_ADMIN_EMAIL);
-  const [password, setPassword] = useState(DEFAULT_ADMIN_PASSWORD);
+  // Login Form State (Initially Empty)
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loginError, setLoginError] = useState('');
   const [loginSubmitting, setLoginSubmitting] = useState(false);
@@ -64,6 +64,21 @@ export const AdminManager = ({ onBackToPublic }) => {
     }
   }, [currentUser]);
 
+  // Handle ESC key press to close Add/Edit testimony modal
+  useEffect(() => {
+    if (!isFormOpen) return;
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' || e.key === 'Esc') {
+        setIsFormOpen(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isFormOpen]);
+
+
   const loadManagerTestimonies = async () => {
     try {
       setListLoading(true);
@@ -77,20 +92,27 @@ export const AdminManager = ({ onBackToPublic }) => {
     }
   };
 
-  // Login Handler with graceful Local Admin Mode fallback
+  // Login Handler with instant default admin sign-in & Firebase fallback
   const handleLoginSubmit = async (e) => {
     e.preventDefault();
     setLoginError('');
     setLoginSubmitting(true);
+
+    const cleanEmail = (email || '').trim().toLowerCase();
+    const cleanPassword = (password || '').trim();
+
+    // Check credentials against configured default admin credentials
+    if (cleanEmail === DEFAULT_ADMIN_EMAIL.toLowerCase() && cleanPassword === DEFAULT_ADMIN_PASSWORD) {
+      setCurrentUser({ email: DEFAULT_ADMIN_EMAIL, uid: 'admin-session' });
+      setLoginSubmitting(false);
+      return;
+    }
+
     try {
       await authService.login(email, password);
     } catch (err) {
       console.warn("Auth Login Note:", err.message);
-      if (email.trim().toLowerCase() === DEFAULT_ADMIN_EMAIL.toLowerCase() && password === DEFAULT_ADMIN_PASSWORD) {
-        setCurrentUser({ email: DEFAULT_ADMIN_EMAIL, uid: 'local-admin-session' });
-      } else {
-        setLoginError(err.message);
-      }
+      setLoginError("Invalid email or password. Please check your login details.");
     } finally {
       setLoginSubmitting(false);
     }
@@ -118,6 +140,13 @@ export const AdminManager = ({ onBackToPublic }) => {
       setExtractedId(null);
       setYoutubeError("Please enter a valid YouTube video link (e.g. https://www.youtube.com/watch?v=...)");
     }
+  };
+
+  // Remove YouTube Video Handler
+  const handleRemoveYoutubeVideo = () => {
+    setFormYoutubeUrl('');
+    setExtractedId(null);
+    setYoutubeError('');
   };
 
   // Helper to convert image File to base64 Data URL synchronously (0ms delay!)
@@ -167,6 +196,7 @@ export const AdminManager = ({ onBackToPublic }) => {
     e.target.value = '';
   };
 
+  // Remove Image Handler
   const handleRemoveImage = (urlToRemove) => {
     setFormImages((prev) => prev.filter((u) => u !== urlToRemove));
   };
@@ -298,7 +328,7 @@ export const AdminManager = ({ onBackToPublic }) => {
     return (
       <div className="container text-center py-8">
         <div className="loading-spinner-box">
-          <span className="loading-text">Authenticating session...</span>
+          <span className="loading-text">Loading...</span>
         </div>
       </div>
     );
@@ -330,7 +360,7 @@ export const AdminManager = ({ onBackToPublic }) => {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="Bashmannaturalmedicine@gmail.com"
+                placeholder="Enter your email"
                 className="form-input"
               />
             </div>
@@ -366,12 +396,6 @@ export const AdminManager = ({ onBackToPublic }) => {
               {loginSubmitting ? 'Authenticating...' : 'Sign In to Manager'}
             </button>
           </form>
-
-          <div className="admin-login-footer">
-            <button type="button" onClick={onBackToPublic} className="reset-link-btn">
-              ← Return to Public Testimony Hub
-            </button>
-          </div>
         </div>
       </div>
     );
@@ -494,10 +518,10 @@ export const AdminManager = ({ onBackToPublic }) => {
                 type="button" 
                 onClick={() => setIsFormOpen(false)} 
                 className="modal-close-btn"
-                aria-label="Cancel operation and close form"
-                title="Cancel operation"
+                aria-label="Close modal"
+                title="Close modal"
               >
-                <IconX className="w-6 h-6" />
+                <IconX className="w-5 h-5" />
               </button>
             </div>
 
@@ -557,10 +581,21 @@ export const AdminManager = ({ onBackToPublic }) => {
                 />
                 {youtubeError && <p className="form-field-error">{youtubeError}</p>}
                 
-                {/* Live YouTube Preview Card */}
+                {/* Live YouTube Preview Card with Small Remove (X) Button */}
                 {extractedId && (
                   <div className="youtube-preview-box mt-2">
-                    <span className="preview-label">Detected Video ID: <code>{extractedId}</code></span>
+                    <div className="youtube-preview-header">
+                      <span className="preview-label">Detected Video ID: <code>{extractedId}</code></span>
+                      <button
+                        type="button"
+                        onClick={handleRemoveYoutubeVideo}
+                        className="remove-video-btn"
+                        aria-label="Remove YouTube video"
+                        title="Remove video"
+                      >
+                        <IconX className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                     <div className="preview-thumb-wrap">
                       <img 
                         src={`https://img.youtube.com/vi/${extractedId}/hqdefault.jpg`} 
@@ -588,7 +623,7 @@ export const AdminManager = ({ onBackToPublic }) => {
                 />
                 {uploadingImages && <p className="text-muted-tag mt-1">Processing image preview...</p>}
 
-                {/* Uploaded Images Gallery */}
+                {/* Uploaded Images Gallery with Small Corner Remove (X) Badges */}
                 {formImages.length > 0 && (
                   <div className="uploaded-gallery">
                     {formImages.map((imgUrl, index) => (
@@ -598,9 +633,10 @@ export const AdminManager = ({ onBackToPublic }) => {
                           type="button"
                           onClick={() => handleRemoveImage(imgUrl)}
                           className="remove-img-btn"
+                          aria-label="Remove image"
                           title="Remove image"
                         >
-                          <IconX className="w-3 h-3" />
+                          <IconX className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     ))}
@@ -625,15 +661,6 @@ export const AdminManager = ({ onBackToPublic }) => {
             {/* Modal Actions */}
             <div className="modal-footer admin-form-footer">
               <div className="left-action-group">
-                <button 
-                  type="button" 
-                  onClick={() => setIsFormOpen(false)} 
-                  className="btn btn-whatsapp-outline btn-cancel-op"
-                  title="Cancel operation"
-                >
-                  <IconX className="icon-tiny mr-1" />
-                  <span>Cancel</span>
-                </button>
                 <button 
                   type="button" 
                   onClick={handleOpenPreview} 

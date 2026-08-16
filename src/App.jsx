@@ -1,12 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { Header } from './components/Header';
 import { Hero } from './sections/Hero';
 import { About } from './sections/About';
 import { TestimonyLibrary } from './sections/TestimonyLibrary';
 import { VideoModal } from './components/VideoModal';
 import { Footer } from './components/Footer';
-import { AdminManager } from './components/AdminManager';
 import { testimonyService } from './services/testimonyService';
+import { businessConfig } from './config/businessConfig';
+
+// Code-splitting AdminManager so private manager code is never downloaded on initial public page load
+const AdminManager = lazy(() => 
+  import('./components/AdminManager').then(module => ({ default: module.AdminManager }))
+);
 
 export function App() {
   const [currentHash, setCurrentHash] = useState(window.location.hash);
@@ -17,6 +22,8 @@ export function App() {
   const [selectedTestimony, setSelectedTestimony] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
+  const testResultWhatsappUrl = `https://wa.me/${businessConfig.whatsappRawNumber}?text=${encodeURIComponent("Hello Bashman Natural Medicine, I would like a FREE interpretation of my test result(s).")}`;
+
   // Listen to hash changes (#manage)
   useEffect(() => {
     const handleHashChange = () => {
@@ -26,7 +33,7 @@ export function App() {
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
-  // Load published testimonies from testimonyService (Firestore / fallback) whenever view changes
+  // Load published testimonies from testimonyService (Firestore) for public view
   useEffect(() => {
     let isMounted = true;
 
@@ -75,9 +82,19 @@ export function App() {
     testimonyService.getPublishedTestimonies().then(data => setTestimonies(data));
   };
 
-  // If URL hash is #manage, render Private Content Manager
+  // If URL hash is #manage, render Private Content Manager with Suspense lazy loading
   if (currentHash === '#manage' || currentHash === '#/manage') {
-    return <AdminManager onBackToPublic={handleBackToPublic} />;
+    return (
+      <Suspense fallback={
+        <div className="container text-center py-8">
+          <div className="loading-spinner-box">
+            <span className="loading-text">Loading...</span>
+          </div>
+        </div>
+      }>
+        <AdminManager onBackToPublic={handleBackToPublic} />
+      </Suspense>
+    );
   }
 
   return (
@@ -89,6 +106,16 @@ export function App() {
       <main id="main-content">
         <Hero />
         <About />
+
+        {/* Standalone Watch Testimonies Button Section (Positioned directly after About) */}
+        <div className="watch-testimonies-standalone-section">
+          <div className="container text-center py-4">
+            <a href="#library" className="btn btn-primary btn-lg watch-testimonies-btn">
+              <span>Watch Testimonies</span>
+              <span className="finger-pointing-icon" aria-hidden="true">👇</span>
+            </a>
+          </div>
+        </div>
 
         {/* Loading Indicator */}
         {loading && (
@@ -108,10 +135,26 @@ export function App() {
 
         {/* Main Testimony Library Section */}
         {!loading && (
-          <TestimonyLibrary 
-            testimonies={testimonies} 
-            onSelectTestimony={handleSelectTestimony} 
-          />
+          <>
+            <TestimonyLibrary 
+              testimonies={testimonies} 
+              onSelectTestimony={handleSelectTestimony} 
+            />
+
+            {/* Visually Bold / Prominent FREE Test Result CTA (No WhatsApp Icon) */}
+            <div className="test-result-section">
+              <div className="container text-center py-6">
+                <a
+                  href={testResultWhatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-bold-free-test"
+                >
+                  <span>SEND YOUR TEST RESULT(S) FOR FREE INTERPRETATION</span>
+                </a>
+              </div>
+            </div>
+          </>
         )}
       </main>
 

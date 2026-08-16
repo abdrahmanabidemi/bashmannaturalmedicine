@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { IconX, IconWhatsApp, IconPlay, IconImage } from './Icons';
+import { IconX, IconPlay, IconImage } from './Icons';
 import { businessConfig } from '../config/businessConfig';
 
 export const VideoModal = ({ isOpen, testimony, onClose }) => {
@@ -35,7 +35,7 @@ export const VideoModal = ({ isOpen, testimony, onClose }) => {
     };
   }, [isOpen, onClose]);
 
-  // CRITICAL REQUIREMENT: If modal is not open or testimony is null, render NOTHING.
+  // If modal is not open or testimony is null, render NOTHING.
   if (!isOpen || !testimony) return null;
 
   const { 
@@ -59,7 +59,7 @@ export const VideoModal = ({ isOpen, testimony, onClose }) => {
   const hasAnyMeta = hasName || hasDate;
 
   const whatsappUrl = `https://wa.me/${businessConfig.whatsappRawNumber}?text=${encodeURIComponent(
-    `Hello ${businessConfig.businessName}, I viewed the testimony "${title}" and would like to inquire about relevant natural products.`
+    `Hello ${businessConfig.businessName}, I viewed the testimony "${title}" and would like to inquire about relevant natural medicine care.`
   )}`;
 
   return (
@@ -169,16 +169,15 @@ export const VideoModal = ({ isOpen, testimony, onClose }) => {
           {/* Direct Action inside Modal */}
           <div className="modal-footer-action">
             <p className="modal-action-note">
-              Interested in natural health solutions for your routine?
+              Have questions about your health or our natural care?
             </p>
             <a
               href={whatsappUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="btn btn-whatsapp w-full sm:w-auto"
+              className="btn btn-speak-now w-full sm:w-auto"
             >
-              <IconWhatsApp className="icon-sm" />
-              <span>Inquire via WhatsApp</span>
+              <span>SPEAK TO US NOW</span>
             </a>
           </div>
         </div>
