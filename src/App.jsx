@@ -22,7 +22,7 @@ export function App() {
   const [selectedTestimony, setSelectedTestimony] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  const testResultWhatsappUrl = `https://wa.me/${businessConfig.whatsappRawNumber}?text=${encodeURIComponent("Hello Bashman Natural Medicine, I would like a FREE interpretation of my test result(s).")}`;
+  const testResultWhatsappUrl = `https://wa.me/${businessConfig.whatsappRawNumber}?text=${encodeURIComponent("Hello Bashman Natural Medicine, I would like guidance on my health and a FREE interpretation of my test result(s).")}`;
 
   // Listen to hash changes (#manage)
   useEffect(() => {
@@ -141,19 +141,27 @@ export function App() {
               onSelectTestimony={handleSelectTestimony} 
             />
 
-            {/* Visually Bold / Prominent FREE Test Result CTA (No WhatsApp Icon) */}
-            <div className="test-result-section">
-              <div className="container text-center py-6">
-                <a
-                  href={testResultWhatsappUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn btn-bold-free-test"
-                >
-                  <span>SEND YOUR TEST RESULT(S) FOR FREE INTERPRETATION</span>
-                </a>
+            {/* Redesigned Mobile-First Final CTA Section */}
+            <section className="final-cta-section">
+              <div className="container">
+                <div className="final-cta-block">
+                  <h2 className="final-cta-headline">Need help with a health concern?</h2>
+                  <p className="final-cta-subtext">
+                    Talk to Bashman Natural Medicine for guidance on your health and natural care.
+                  </p>
+                  <div className="final-cta-btn-wrap">
+                    <a
+                      href={testResultWhatsappUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn-final-cta-primary"
+                    >
+                      <span>SEND YOUR TEST RESULT(S) FOR FREE INTERPRETATION</span>
+                    </a>
+                  </div>
+                </div>
               </div>
-            </div>
+            </section>
           </>
         )}
       </main>
